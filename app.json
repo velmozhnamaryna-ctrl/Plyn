@@ -2,7 +2,7 @@
   "expo": {
     "name": "плин",
     "slug": "plyn",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "scheme": "plyn",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

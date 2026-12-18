@@ -72,6 +72,14 @@ jobs:
       - name: Export Hermes bundles
         run: npx expo export --platform ios --platform android --output-dir "$RUNNER_TEMP/export"
 
+      # The food research draft (publishable: false) is test data only.
+      - name: No unpublished food data in the bundles
+        run: |
+          if grep -rlaE 'ox_review_|purine_r3_|salgado2023_review|combined_nutrient_research_draft' "$RUNNER_TEMP/export"; then
+            echo "Unpublished food research data found in the app bundles." >&2
+            exit 1
+          fi
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest

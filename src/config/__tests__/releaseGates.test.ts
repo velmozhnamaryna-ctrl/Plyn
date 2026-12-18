@@ -28,4 +28,13 @@ describe('release gates', () => {
     );
     expect(offenders).toEqual([]);
   });
+
+  it('keep the unreviewed food research draft out of the app code', () => {
+    const offenders = sourceFiles(join(__dirname, '..', '..')).filter((file) =>
+      /(from|import|require)\s*\(?\s*['"][^'"]*food-catalog-research-draft|ox_review_|purine_r3_|salgado2023_review/.test(
+        readFileSync(file, 'utf8'),
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
 });

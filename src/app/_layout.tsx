@@ -8,7 +8,9 @@ import { openAppDatabase } from '@/data/db/appDatabase';
 import { expoMedicalDeps } from '@/data/secure/expoMedicalDeps';
 import { AppDataProvider } from '@/providers/AppDataProvider';
 import { CareProvider } from '@/providers/CareProvider';
+import { publicFoodCatalog } from '@/content/food/publicCatalog';
 import { HealthProvider } from '@/providers/HealthProvider';
+import { NutritionProvider } from '@/providers/NutritionProvider';
 import { expoNotificationScheduler } from '@/services/notifications/expoScheduler';
 import { colors } from '@/theme';
 
@@ -48,8 +50,10 @@ export default function RootLayout() {
       <AppDataProvider openDatabase={openAppDatabase} medicalDeps={expoMedicalDeps} onPersonalDataDeleted={cancelReminders}>
         <CareProvider notifications={expoNotificationScheduler}>
           <HealthProvider>
-            <StatusBar style="dark" />
-            <RootNavigator />
+            <NutritionProvider catalog={publicFoodCatalog}>
+              <StatusBar style="dark" />
+              <RootNavigator />
+            </NutritionProvider>
           </HealthProvider>
         </CareProvider>
       </AppDataProvider>
