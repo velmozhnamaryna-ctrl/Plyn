@@ -10,8 +10,11 @@ import { spacing } from '@/theme';
 interface FormScreenProps {
   description?: string;
   children: ReactNode;
-  /** Validates and saves. Return false when validation failed. */
-  onSave: () => Promise<boolean>;
+  /**
+   * Validates and saves. Return false when validation failed, 'cancelled'
+   * when the screen continues on its own (e.g. asks for a confirmation).
+   */
+  onSave: () => Promise<boolean | 'cancelled'>;
 }
 
 /** Edit screen with a fixed «Зберегти» button; goes back after a successful save. */
@@ -24,6 +27,7 @@ export function FormScreen({ description, children, onSave }: FormScreenProps) {
     setError(null);
     try {
       const ok = await onSave();
+      if (ok === 'cancelled') return;
       if (!ok) {
         setError(uk.forms.fixErrors);
         return;

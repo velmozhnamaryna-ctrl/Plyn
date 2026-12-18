@@ -14,6 +14,7 @@ import type {
 import type { DemoReason } from '@/types/medical';
 
 import { care } from './ukCare';
+import { health as myHealth } from './ukHealth';
 
 export const uk = {
   app: {
@@ -157,12 +158,6 @@ export const uk = {
     emptyTitle: 'Матеріали про харчування готуються',
     emptyDescription: 'Згодом тут з’являться матеріали про харчування, підготовлені з опорою на джерела.',
   },
-  health: {
-    emptyTitle: 'Медична історія поки порожня',
-    emptyDescription:
-      'Згодом тут можна буде впорядкувати аналізи, обстеження та візити до лікаря. Основні дані про себе ти можеш уже зараз внести в профіль.',
-    openProfile: 'Відкрити профіль',
-  },
   knowledge: {
     emptyTitle: 'Статей поки немає',
     emptyDescription: 'Розділ із матеріалами про сечокам’яну хворобу з’явиться згодом.',
@@ -265,6 +260,11 @@ export const uk = {
     purpose: 'плин — безкоштовний україномовний застосунок для людей із сечокам’яною хворобою.',
     versionLabel: 'Версія',
   },
+  testBuild: {
+    title: 'Тестова версія',
+    message:
+      'Захист даних поки не перевірено на реальних телефонах. Вноси лише вигадані дані — не справжні діагнози, аналізи чи документи.',
+  },
   demo: {
     title: 'Компоненти інтерфейсу',
     badge: 'Демонстрація',
@@ -313,6 +313,7 @@ export const uk = {
     goHome: 'На головну',
   },
   care,
+  myHealth,
 } as const;
 
 export type Strings = typeof uk;

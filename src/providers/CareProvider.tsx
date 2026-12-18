@@ -98,6 +98,8 @@ export interface CareActions {
   saveWellbeing(input: Omit<WellbeingInput, 'date' | 'time'> & Partial<Pick<WellbeingInput, 'date' | 'time'>>, id?: number): Promise<void>;
   deleteWellbeing(id: number): Promise<void>;
   loadWellbeing(from: LocalDate, to: LocalDate): Promise<WellbeingLog[]>;
+  /** Re-reads today's wellbeing after another section changed it (the symptom diary). */
+  reloadWellbeing(): Promise<void>;
   saveAppointment(input: AppointmentInput, id?: number): Promise<Appointment>;
   deleteAppointment(id: number): Promise<void>;
   updateReminders(change: (settings: ReminderSettings) => ReminderSettings): Promise<void>;
@@ -452,6 +454,14 @@ export function CareProvider({ children, notifications }: CareProviderProps) {
 
       loadWellbeing: (from, to) => write((r) => r.wellbeing.inRange(from, to)),
 
+      async reloadWellbeing() {
+        const data = dataRef.current;
+        const r = reposRef.current;
+        if (!data || !r) return;
+        const todayWellbeing = await runExclusive(() => r.wellbeing.inRange(data.today, data.today));
+        patch((d) => ({ ...d, todayWellbeing, wellbeingVersion: d.wellbeingVersion + 1 }));
+      },
+
       async saveAppointment(input, id) {
         const saved = await write((r) => r.appointments.save(input, id));
         const appointments = await write((r) => r.appointments.list());
@@ -491,7 +501,7 @@ export function CareProvider({ children, notifications }: CareProviderProps) {
         await write((r) => r.dashboard.save(next));
       },
     }),
-    [write, reloadTodayWater, reloadMedications, patch, syncNotifications, notifications],
+    [write, reloadTodayWater, reloadMedications, patch, syncNotifications, notifications, runExclusive],
   );
 
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
@@ -509,6 +519,13 @@ export function useCareRetry(): () => void {
   const context = useContext(CareContext);
   if (!context) throw new Error('useCareRetry must be used inside CareProvider.');
   return context.retry;
+}
+
+/** Actions are available before the data is loaded (for other providers). */
+export function useCareActions(): CareActions {
+  const context = useContext(CareContext);
+  if (!context) throw new Error('useCareActions must be used inside CareProvider.');
+  return context.actions;
 }
 
 /** For screens rendered only when care data is ready. */

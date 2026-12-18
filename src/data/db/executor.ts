@@ -3,7 +3,8 @@
  * layer. Depending on this interface (and not on expo-sqlite directly) keeps
  * migrations and repositories testable with an in-memory SQLite in Node.
  */
-export type SqlValue = string | number | null;
+/** `Uint8Array` is a BLOB (used only for attachments in the encrypted database). */
+export type SqlValue = string | number | null | Uint8Array;
 
 export interface SqlRunResult {
   changes: number;

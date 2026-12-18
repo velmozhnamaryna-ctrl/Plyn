@@ -6,18 +6,22 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { AppText, Button, ConfirmDialog, ErrorMessage } from '@/components/ui';
 import { uk } from '@/i18n/uk';
 import { useAppData } from '@/providers/AppDataProvider';
-import { useCareRetry } from '@/providers/CareProvider';
 import { colors, maxContentWidth, spacing } from '@/theme';
 
 /**
- * Logo while storage opens, or an error with recovery actions. `care` is set
- * when the profile is ready but daily-care data is still loading or failed.
+ * Logo while storage opens, or an error with recovery actions. `section` is
+ * set when storage is ready but a section's data (daily care, «Моє здоров’я»)
+ * is still loading or failed to load.
  */
-export function LaunchView({ care }: { care?: 'loading' | 'error' } = {}) {
+export function LaunchView({ section }: { section?: { status: 'loading' | 'error'; retry: () => void } } = {}) {
   const { state: appState, retry: retryApp, deletePersonalData } = useAppData();
-  const retryCare = useCareRetry();
-  const state = care === 'error' ? ({ status: 'error', reason: 'app' } as const) : care === 'loading' ? ({ status: 'loading' } as const) : appState;
-  const retry = care === 'error' ? retryCare : retryApp;
+  const state =
+    section?.status === 'error'
+      ? ({ status: 'error', reason: 'app' } as const)
+      : section?.status === 'loading'
+        ? ({ status: 'loading' } as const)
+        : appState;
+  const retry = section?.status === 'error' ? section.retry : retryApp;
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
