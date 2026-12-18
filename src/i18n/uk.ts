@@ -14,6 +14,7 @@ import type {
 import type { DemoReason } from '@/types/medical';
 
 import { care } from './ukCare';
+import { health as myHealth } from './ukHealth';
 
 export const uk = {
   app: {
@@ -156,12 +157,6 @@ export const uk = {
   nutrition: {
     emptyTitle: 'Матеріали про харчування готуються',
     emptyDescription: 'Згодом тут з’являться матеріали про харчування, підготовлені з опорою на джерела.',
-  },
-  health: {
-    emptyTitle: 'Медична історія поки порожня',
-    emptyDescription:
-      'Згодом тут можна буде впорядкувати аналізи, обстеження та візити до лікаря. Основні дані про себе ти можеш уже зараз внести в профіль.',
-    openProfile: 'Відкрити профіль',
   },
   knowledge: {
     emptyTitle: 'Статей поки немає',
@@ -313,6 +308,7 @@ export const uk = {
     goHome: 'На головну',
   },
   care,
+  myHealth,
 } as const;
 
 export type Strings = typeof uk;

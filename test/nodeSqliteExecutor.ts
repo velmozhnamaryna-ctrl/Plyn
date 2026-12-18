@@ -26,6 +26,10 @@ export interface TestDatabase extends SqlExecutor {
   raw: RawDatabase;
 }
 
+/** better-sqlite3 binds BLOBs only from Buffers. */
+const bindable = (params: SqlValue[]): SqlValue[] =>
+  params.map((p) => (p instanceof Uint8Array && !Buffer.isBuffer(p) ? Buffer.from(p.buffer, p.byteOffset, p.byteLength) : p));
+
 export function wrapRawDatabase<R extends RawDatabase>(raw: R): TestDatabase & { raw: R } {
   let closed = false;
   return {
@@ -34,14 +38,14 @@ export function wrapRawDatabase<R extends RawDatabase>(raw: R): TestDatabase & {
       raw.exec(source);
     },
     async runAsync(source, params: SqlValue[]) {
-      const result = raw.prepare(source).run(...params);
+      const result = raw.prepare(source).run(...bindable(params));
       return { changes: Number(result.changes), lastInsertRowId: Number(result.lastInsertRowid) };
     },
     async getFirstAsync<T>(source: string, params: SqlValue[]) {
-      return (raw.prepare(source).get(...params) as T | undefined) ?? null;
+      return (raw.prepare(source).get(...bindable(params)) as T | undefined) ?? null;
     },
     async getAllAsync<T>(source: string, params: SqlValue[]) {
-      return raw.prepare(source).all(...params) as T[];
+      return raw.prepare(source).all(...bindable(params)) as T[];
     },
     async withTransactionAsync(task) {
       raw.exec('BEGIN');

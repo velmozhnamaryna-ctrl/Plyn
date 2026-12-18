@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LaunchView } from '@/components/LaunchView';
 import { uk } from '@/i18n/uk';
 import { useAppData } from '@/providers/AppDataProvider';
-import { useCareState } from '@/providers/CareProvider';
+import { useCareRetry, useCareState } from '@/providers/CareProvider';
 import { colors, compactMaxFontScale } from '@/theme';
 
 type IconProps = { color: ColorValue; size: number };
@@ -44,11 +44,12 @@ const icon = (Icon: typeof Sun) =>
 export default function TabsLayout() {
   const { state } = useAppData();
   const care = useCareState();
+  const retryCare = useCareRetry();
   const insets = useSafeAreaInsets();
 
   if (state.status !== 'ready') return <LaunchView />;
   if (!state.settings.onboardingCompleted) return <Redirect href="/welcome" />;
-  if (care.status !== 'ready') return <LaunchView care={care.status} />;
+  if (care.status !== 'ready') return <LaunchView section={{ status: care.status, retry: retryCare }} />;
 
   return (
     <Tabs

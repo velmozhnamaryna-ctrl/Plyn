@@ -1,10 +1,11 @@
+import { router } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { WellbeingCard } from '@/components/care/WellbeingCard';
 import { DemoModeNotice } from '@/components/DemoModeNotice';
-import { AppText, Card, ConfirmDialog, Notice, Screen, SectionTitle } from '@/components/ui';
+import { AppText, Button, Card, ConfirmDialog, Notice, Screen, SectionTitle } from '@/components/ui';
 import { capitalize, formatLocalDateLong } from '@/domain/date';
 import { addDays } from '@/domain/localDate';
 import { uk } from '@/i18n/uk';
@@ -15,8 +16,8 @@ import type { WellbeingLog } from '@/types/care';
 const t = uk.care.wellbeing;
 
 /**
- * Quick wellbeing notes of the last 30 days. The detailed symptom diary will
- * live in «Здоров’я» and reuse these records.
+ * Quick wellbeing notes of the last 30 days. The symptom diary in «Моє
+ * здоров’я» shows the same records (and its own marks appear here).
  */
 export default function WellbeingScreen() {
   const { today, loadWellbeing, deleteWellbeing, wellbeingVersion } = useCare();
@@ -38,7 +39,8 @@ export default function WellbeingScreen() {
       <View style={styles.content}>
         <DemoModeNotice compact />
         <WellbeingCard />
-        <Notice>{t.diaryComingSoon}</Notice>
+        <Notice>{t.diaryLinked}</Notice>
+        <Button label={t.openDiary} variant="secondary" onPress={() => router.push('/health/symptoms')} />
         <AppText variant="caption" color="textMuted">
           {t.noJudgement}
         </AppText>
