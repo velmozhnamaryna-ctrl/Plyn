@@ -42,11 +42,28 @@ Expo CLI за замовчуванням надсилає анонімну те�
 ### Перевірки
 
 ```bash
-npm run typecheck   # tsc --noEmit
+npm run typegen     # типи Expo Router (.expo/types/router.d.ts, expo-env.d.ts)
+npm run typecheck   # typegen + tsc --noEmit
 npm run lint        # ESLint, без попереджень
 npm test            # Jest
 npm run check       # усе разом
 ```
+
+`typecheck` спершу генерує типи маршрутів Expo Router (`expo customize tsconfig.json`, без запуску dev-сервера). Без них `tsc` не помічає посилань на неіснуючі екрани.
+
+### CI (GitHub Actions)
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) запускається на кожен Pull Request, на push у `main` і вручну. Три незалежні завдання:
+
+| Завдання | Що робить |
+| --- | --- |
+| **TypeScript, lint, tests** | `npm ci` → `npm run typecheck` (з генерацією типів) → перевірка, що типи згенеровано → `npm run lint` → `npm test -- --ci` |
+| **iOS and Android bundles** | `npx expo export --platform ios --platform android` |
+| **Secret scan** | [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 (контрольна сума перевіряється) по всій історії git; знахідки в логах приховано |
+
+Node — з `.nvmrc` (22). Workflow має лише право читання, не використовує секретів, а дії закріплено за конкретними комітами. Телеметрію Expo вимкнено. Докладно й пропозиція правил захисту `main` — у [docs/ci.md](docs/ci.md).
+
+Перевірити секрети локально: `gitleaks git --redact .` (потрібен встановлений gitleaks).
 
 ### Іконки та splash
 
@@ -161,7 +178,7 @@ npm run generate:assets
 - Наповнення вкладок «Харчування», «Здоров’я» (зокрема детальний щоденник симптомів), «Знання».
 - Власні типи напоїв (у базі передбачено, інтерфейсу немає).
 - Експорт і перенесення даних на інший пристрій (зараз втрата ключа = втрата медичних даних).
-- Темна тема, інші мови, E2E на пристроях, CI.
+- Темна тема, інші мови, E2E на пристроях, збірки на реальних пристроях у CI (EAS).
 
 ## Що перевірено і що ні
 
@@ -186,3 +203,4 @@ npm run generate:assets
 - VoiceOver і TalkBack (перевірено лише ролі, назви й стани в дереві доступності), Dynamic Type / великий системний шрифт, анімація краплі з «зменшити рух» на пристрої.
 - Планшети й альбомна орієнтація (застосунок зафіксовано в портретній).
 - `expo-doctor` не запускався (api.expo.dev недоступний).
+- Workflow CI перевірено локально (ті самі команди, `actionlint`), але перший запуск на GitHub відбудеться в Pull Request.
