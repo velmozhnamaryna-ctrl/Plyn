@@ -9,7 +9,7 @@ import {
 } from '@/types/health';
 import { isOneOf } from '@/types/profile';
 
-import { nullable, opt, optEnum, parseJson } from './rowHelpers';
+import { ensureUpdated, nullable, opt, optEnum, parseJson } from './rowHelpers';
 
 interface SymptomRow {
   id: number;
@@ -96,11 +96,11 @@ export function createSymptomRepository(db: SqlExecutor, now: () => number = Dat
           );
           savedId = result.lastInsertRowId;
         } else {
-          await db.runAsync(
+          ensureUpdated(await db.runAsync(
             `UPDATE symptom_logs SET local_date = ?, local_time = ?, logged_at = ?, utc_offset_min = ?, pain = ?, locations = ?,
                location_note = ?, duration = ?, symptoms = ?, symptoms_note = ?, notes = ?, updated_at = ? WHERE id = ?`,
             [...values, now(), id],
-          );
+          ));
         }
         const existing = await db.getFirstAsync<{ id: number }>('SELECT id FROM wellbeing_logs WHERE symptom_entry_id = ?', [
           savedId,

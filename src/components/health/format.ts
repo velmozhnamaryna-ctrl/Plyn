@@ -8,11 +8,13 @@ const h = uk.myHealth;
 /** «12.03.2026» or «не вказано». */
 export const dateText = (date: string | undefined) => (date ? formatUserDate(date) : h.notSpecified);
 
-/** Title of a stone: the user's name for it or «Камінь N» by list position. */
-export function stoneTitle(stone: Stone, stones: readonly Stone[]): string {
-  if (stone.label) return stone.label;
-  const index = stones.findIndex((s) => s.id === stone.id);
-  return h.stones.numbered(index + 1);
+/**
+ * Title of a stone: the user's name for it or «Камінь N» by its id. Ids are
+ * never reused (AUTOINCREMENT), so a title stays the same after other stones
+ * are deleted and old notes keep pointing to the right stone.
+ */
+export function stoneTitle(stone: Stone, _stones?: readonly Stone[]): string {
+  return stone.label ?? h.stones.numbered(stone.id);
 }
 
 /** «Ліва нирка, нижня група чашечок» — only what was entered. */

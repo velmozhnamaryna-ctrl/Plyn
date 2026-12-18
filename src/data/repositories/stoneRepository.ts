@@ -17,7 +17,7 @@ import {
 } from '@/types/health';
 import { STONE_TYPES, isOneOf } from '@/types/profile';
 
-import { nullable, opt, optEnum, parseJson } from './rowHelpers';
+import { ensureUpdated, nullable, opt, optEnum, parseJson } from './rowHelpers';
 
 interface StoneRow {
   id: number;
@@ -150,12 +150,12 @@ export function createStoneRepository(db: SqlExecutor, now: () => number = Date.
         );
         return result.lastInsertRowId;
       }
-      await db.runAsync(
+      ensureUpdated(await db.runAsync(
         `UPDATE stones SET label = ?, detected_on = ?, side = ?, site = ?, zone = ?, location_note = ?, composition_types = ?,
            composition_unknown = ?, composition_source = ?, composition_source_note = ?, status = ?, status_date = ?, notes = ?,
            updated_at = ? WHERE id = ?`,
         [...values, now(), id],
-      );
+      ));
       return id;
     },
 
@@ -194,11 +194,11 @@ export function createStoneRepository(db: SqlExecutor, now: () => number = Date.
         );
         return result.lastInsertRowId;
       }
-      await db.runAsync(
+      ensureUpdated(await db.runAsync(
         `UPDATE stone_measurements SET local_date = ?, method = ?, dimensions_mm = ?, side = ?, site = ?, zone = ?,
            location_note = ?, stone_id = ?, link_certainty = ?, examination_id = ?, note = ?, updated_at = ? WHERE id = ?`,
         [...values, now(), id],
-      );
+      ));
       return id;
     },
 
@@ -207,12 +207,12 @@ export function createStoneRepository(db: SqlExecutor, now: () => number = Date.
     },
 
     async linkMeasurement(id, link) {
-      await db.runAsync('UPDATE stone_measurements SET stone_id = ?, link_certainty = ?, updated_at = ? WHERE id = ?', [
+      ensureUpdated(await db.runAsync('UPDATE stone_measurements SET stone_id = ?, link_certainty = ?, updated_at = ? WHERE id = ?', [
         link ? link.stoneId : null,
         link ? link.certainty : null,
         now(),
         id,
-      ]);
+      ]));
     },
   };
 }

@@ -17,3 +17,15 @@ export function parseJson(text: string | null | undefined): unknown {
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The record to update no longer exists (e.g. deleted on another screen). */
+export class RecordNotFoundError extends Error {
+  constructor() {
+    super('Record not found.');
+  }
+}
+
+/** Throws when an UPDATE matched no row, so a save never silently does nothing. */
+export function ensureUpdated(result: { changes: number }): void {
+  if (result.changes === 0) throw new RecordNotFoundError();
+}

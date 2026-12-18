@@ -1,6 +1,7 @@
 /**
  * Examinations and procedures (with their linked stones) and attachments.
  */
+import { releaseGates } from '@/config/releaseGates';
 import type { SqlExecutor } from '@/data/db/executor';
 import {
   ATTACHMENT_MIME_TYPES,
@@ -18,7 +19,7 @@ import {
   type ProcedureInput,
 } from '@/types/health';
 
-import { nullable, opt, optEnum } from './rowHelpers';
+import { ensureUpdated, nullable, opt, optEnum } from './rowHelpers';
 
 interface ExaminationRow {
   id: number;
@@ -112,11 +113,11 @@ export function createExaminationRepository(db: SqlExecutor, now: () => number =
           );
           savedId = result.lastInsertRowId;
         } else {
-          await db.runAsync(
+          ensureUpdated(await db.runAsync(
             `UPDATE examinations SET kind = ?, kind_note = ?, local_date = ?, facility = ?, conclusion = ?,
                doctor_recommendations = ?, notes = ?, appointment_id = ?, updated_at = ? WHERE id = ?`,
             [...values, now(), id],
-          );
+          ));
         }
         await replaceLinks(db, 'examination_stones', 'examination_id', savedId, input.stoneIds);
       });
@@ -184,11 +185,11 @@ export function createProcedureRepository(db: SqlExecutor, now: () => number = D
           );
           savedId = result.lastInsertRowId;
         } else {
-          await db.runAsync(
+          ensureUpdated(await db.runAsync(
             `UPDATE procedures SET local_date = ?, kind = ?, kind_note = ?, side = ?, facility = ?, result = ?,
                doctor_recommendations = ?, notes = ?, updated_at = ? WHERE id = ?`,
             [...values, now(), id],
-          );
+          ));
         }
         await replaceLinks(db, 'procedure_stones', 'procedure_id', savedId, input.stoneIds);
       });
@@ -216,7 +217,7 @@ interface AttachmentRow {
 }
 
 export class AttachmentRejectedError extends Error {
-  constructor(readonly reason: 'too-large' | 'unsupported-type' | 'empty') {
+  constructor(readonly reason: 'too-large' | 'unsupported-type' | 'empty' | 'disabled') {
     super(`Attachment rejected: ${reason}`);
   }
 }
@@ -235,7 +236,12 @@ export interface AttachmentRepository {
   remove(id: number): Promise<void>;
 }
 
-export function createAttachmentRepository(db: SqlExecutor, now: () => number = Date.now): AttachmentRepository {
+export function createAttachmentRepository(
+  db: SqlExecutor,
+  now: () => number = Date.now,
+  /** Defaults to the release gate; only tests open it explicitly. */
+  options: { allowUploads: boolean } = { allowUploads: releaseGates.attachmentUploads },
+): AttachmentRepository {
   return {
     async list(owner, ownerId) {
       const rows = await db.getAllAsync<AttachmentRow>(
@@ -250,6 +256,7 @@ export function createAttachmentRepository(db: SqlExecutor, now: () => number = 
       });
     },
     async add(owner, ownerId, file) {
+      if (!options.allowUploads) throw new AttachmentRejectedError('disabled');
       if (file.data.byteLength === 0) throw new AttachmentRejectedError('empty');
       if (file.data.byteLength > MAX_ATTACHMENT_BYTES) throw new AttachmentRejectedError('too-large');
       if (!(ATTACHMENT_MIME_TYPES as readonly string[]).includes(file.mimeType)) {
@@ -267,6 +274,30 @@ export function createAttachmentRepository(db: SqlExecutor, now: () => number = 
     },
     async remove(id) {
       await db.runAsync('DELETE FROM attachments WHERE id = ?', [id]);
+    },
+  };
+}
+
+export interface HealthPreferencesRepository {
+  /** When the user confirmed entering only made-up data (until devices are verified). */
+  testDataAcknowledgedAt(): Promise<number | undefined>;
+  acknowledgeTestData(): Promise<void>;
+}
+
+export function createHealthPreferencesRepository(db: SqlExecutor, now: () => number = Date.now): HealthPreferencesRepository {
+  return {
+    async testDataAcknowledgedAt() {
+      const row = await db.getFirstAsync<{ test_data_acknowledged_at: number | null }>(
+        'SELECT test_data_acknowledged_at FROM health_preferences WHERE id = 1',
+        [],
+      );
+      return row?.test_data_acknowledged_at ?? undefined;
+    },
+    async acknowledgeTestData() {
+      await db.runAsync(
+        'INSERT INTO health_preferences (id, test_data_acknowledged_at) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET test_data_acknowledged_at = excluded.test_data_acknowledged_at',
+        [now()],
+      );
     },
   };
 }

@@ -1,8 +1,11 @@
 import { Stack } from 'expo-router';
 
+import { TestDataGate } from '@/components/health/TestDataGate';
 import { LaunchView } from '@/components/LaunchView';
+import { releaseGates } from '@/config/releaseGates';
 import { uk } from '@/i18n/uk';
 import { tabRootOptions, tabStackScreenOptions } from '@/navigation/stackOptions';
+import { useAppData } from '@/providers/AppDataProvider';
 import { useHealthRetry, useHealthState } from '@/providers/HealthProvider';
 
 export const unstable_settings = { anchor: 'index' };
@@ -13,7 +16,11 @@ const h = uk.myHealth;
 export default function HealthStackLayout() {
   const state = useHealthState();
   const retry = useHealthRetry();
+  const { state: app } = useAppData();
   if (state.status !== 'ready') return <LaunchView section={{ status: state.status, retry }} />;
+  // Real data must not be entered into a build whose protection is unverified.
+  const persistent = app.status === 'ready' && app.storage.mode === 'protected';
+  if (persistent && !releaseGates.deviceProtectionVerified && !state.testDataAcknowledged) return <TestDataGate />;
 
   return (
     <Stack screenOptions={tabStackScreenOptions}>

@@ -19,7 +19,7 @@ import { normalizeText } from '@/domain/validation';
 import { uk } from '@/i18n/uk';
 import { useCare } from '@/providers/CareProvider';
 import { useHealth } from '@/providers/HealthProvider';
-import { LAB_CATEGORIES, type LabCategory } from '@/types/health';
+import { LAB_CATEGORIES, SPECIMEN_TYPES, type LabCategory, type SpecimenType } from '@/types/health';
 
 const h = uk.myHealth;
 const t = h.labs;
@@ -41,12 +41,14 @@ export default function LabResultScreen() {
 
   const [category, setCategory] = useState<LabCategory>(initialIndicator?.category ?? 'blood');
   const [pick, setPick] = useState<Pick | undefined>(initialIndicator ? { kind: 'indicator', id: initialIndicator.id } : undefined);
+  const [specimen, setSpecimen] = useState<SpecimenType | undefined>(DEFAULT_SPECIMEN[initialIndicator?.category ?? 'blood']);
   const [date, setDate] = useState(formatUserDate(existing?.date ?? today));
   const [value, setValue] = useState(existing?.value.raw ?? '');
   const lastUnit = initialIndicator ? resultsOf(initialIndicator.id, labResults)[0]?.unit : undefined;
   const [unit, setUnit] = useState(existing?.unit ?? lastUnit ?? '');
   const [reference, setReference] = useState(existing?.referenceRange ?? '');
   const [laboratory, setLaboratory] = useState(existing?.laboratory ?? '');
+  const [method, setMethod] = useState(existing?.method ?? '');
   const [doctorComment, setDoctorComment] = useState(existing?.doctorComment ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [errors, setErrors] = useState<(LabResultValidationError | 'indicator')[]>([]);
@@ -54,8 +56,9 @@ export default function LabResultScreen() {
   const [deleting, setDeleting] = useState(false);
 
   const inCategory = indicators.filter((i) => i.category === category);
-  const usedKeys = new Set(inCategory.map((i) => i.catalogKey));
-  const catalog = LAB_CATALOG[category].map((k) => catalogKeyOf(category, k)).filter((k) => !usedKeys.has(k));
+  // Catalogue items stay available: the same indicator may be measured in another specimen.
+  // On save, an existing indicator is reused only when both the key and the specimen match.
+  const catalog = LAB_CATALOG[category].map((k) => catalogKeyOf(category, k));
   const pickKey = (p: Pick | undefined) => (p ? (p.kind === 'indicator' ? `i${p.id}` : `c${p.key}`) : '');
   const has = (e: LabResultValidationError) => errors.includes(e);
 
@@ -67,7 +70,9 @@ export default function LabResultScreen() {
     const parsedValue = parseLabValue(value);
     if (found.length > 0 || !pick || !parsedDate || !parsedValue) return false;
 
-    const fromCatalog = pick.kind === 'catalog' ? indicators.find((i) => i.catalogKey === pick.key) : undefined;
+    // Reuse a catalogue indicator only with the same specimen: different specimens are never mixed.
+    const fromCatalog =
+      pick.kind === 'catalog' ? indicators.find((i) => i.catalogKey === pick.key && i.specimen === specimen) : undefined;
     const indicatorId =
       pick.kind === 'indicator'
         ? pick.id
@@ -75,7 +80,7 @@ export default function LabResultScreen() {
           (await saveIndicator({
             name: t.catalog[pick.key] ?? pick.key,
             category,
-            specimen: DEFAULT_SPECIMEN[category],
+            specimen,
             catalogKey: pick.key,
           })));
     await saveLabResult(
@@ -86,6 +91,7 @@ export default function LabResultScreen() {
         unit: normalizeText(unit, 40),
         referenceRange: normalizeText(reference, 80),
         laboratory: normalizeText(laboratory, 120),
+        method: normalizeText(method, 120),
         doctorComment: normalizeText(doctorComment),
         notes: normalizeText(notes),
       },
@@ -120,12 +126,16 @@ export default function LabResultScreen() {
             onToggle={(c) => {
               setCategory(c);
               setPick(undefined);
+              setSpecimen(DEFAULT_SPECIMEN[c]);
             }}
           />
           <ChipGroup
             label={t.chooseIndicator}
             options={[
-              ...inCategory.map((i) => ({ value: pickKey({ kind: 'indicator', id: i.id }), label: i.name })),
+              ...inCategory.map((i) => ({
+                value: pickKey({ kind: 'indicator', id: i.id }),
+                label: i.specimen ? `${i.name} · ${t.specimens[i.specimen]}` : i.name,
+              })),
               ...catalog.map((k) => ({ value: pickKey({ kind: 'catalog', key: k }), label: t.catalog[k] ?? k })),
             ]}
             isSelected={(v) => v === pickKey(pick)}
@@ -136,6 +146,21 @@ export default function LabResultScreen() {
             }}
             error={errors.includes('indicator') ? f.indicatorRequired : undefined}
           />
+          {pick?.kind === 'catalog' ? (
+            <ChipGroup
+              label={f.specimen}
+              options={SPECIMEN_TYPES.map((sp) => ({ value: sp, label: t.specimens[sp] }))}
+              isSelected={(sp) => sp === specimen}
+              onToggle={(sp) => setSpecimen(specimen === sp ? undefined : sp)}
+            />
+          ) : pick ? (
+            <AppText variant="caption" color="textMuted">
+              {`${f.specimen}: ${(() => {
+                const sp = indicators.find((i) => i.id === pick.id)?.specimen;
+                return sp ? t.specimens[sp] : h.notSpecified;
+              })()}`}
+            </AppText>
+          ) : null}
           <Button label={t.newIndicator} variant="ghost" onPress={() => router.push('/health/labs/indicator')} />
         </>
       )}
@@ -166,6 +191,7 @@ export default function LabResultScreen() {
       />
       <TextField label={f.reference} hint={f.referenceHint} value={reference} onChangeText={setReference} maxLength={80} />
       <TextField label={f.laboratory} value={laboratory} onChangeText={setLaboratory} maxLength={120} />
+      <TextField label={f.method} hint={f.methodHint} value={method} onChangeText={setMethod} maxLength={120} />
       <TextField label={f.doctorComment} value={doctorComment} onChangeText={setDoctorComment} multiline maxLength={2000} />
       <TextField label={f.notes} value={notes} onChangeText={setNotes} multiline maxLength={2000} />
       <AppText variant="caption" color="textMuted">

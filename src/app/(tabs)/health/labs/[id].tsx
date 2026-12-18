@@ -55,9 +55,9 @@ export default function IndicatorScreen() {
             {series.length > 1 ? <Notice>{t.unitsNote}</Notice> : null}
             {series.map((s) => (
               <View key={s.key} style={styles.chart}>
-                <AppText variant="label">{t.chartTitle(s.unit)}</AppText>
+                <AppText variant="label">{t.chartTitle(s.unit, s.method)}</AppText>
                 {s.points.length >= 2 ? (
-                  <LabChart series={s} accessibilityLabel={t.chartLabel(indicator.name, s.unit, s.points.length)} />
+                  <LabChart series={s} accessibilityLabel={t.chartLabel(indicator.name, s.unit, s.points.length, s.method)} />
                 ) : (
                   <AppText variant="caption" color="textMuted">
                     {t.chartNeedsMore}
@@ -76,7 +76,12 @@ export default function IndicatorScreen() {
                 key: String(r.id),
                 overline: [dateText(r.date), r.laboratory].filter(Boolean).join(' · '),
                 title: labValueText(r),
-                lines: [r.referenceRange ? t.reference(r.referenceRange) : undefined, r.doctorComment, r.notes],
+                lines: [
+                  r.referenceRange ? t.reference(r.referenceRange) : undefined,
+                  r.method ? t.methodRow(r.method) : undefined,
+                  r.doctorComment,
+                  r.notes,
+                ],
                 onPress: () => router.push({ pathname: '/health/labs/result', params: { id: String(r.id) } }),
               }))}
             />

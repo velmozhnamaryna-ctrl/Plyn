@@ -58,11 +58,23 @@ async function stored<T>(read: (db: SqlExecutor) => Promise<T>): Promise<T> {
   }
 }
 
-async function skipOnboarding() {
+const ACKNOWLEDGE = 'Зрозуміло, вноситиму лише вигадані дані';
+
+async function finishOnboarding() {
   await launchApp();
   await press('Почати');
   for (let i = 0; i < 4; i++) await press('Пропустити');
   await press('Перейти на головну');
+  await screen.findByText('Налаштувати картки');
+}
+
+/** Onboarding plus the one-time test-data acknowledgement of this section. */
+async function skipOnboarding() {
+  await finishOnboarding();
+  await act(async () => router.navigate('/health' as never));
+  await press(ACKNOWLEDGE);
+  await screen.findByRole('button', { name: 'Мої камені' });
+  await act(async () => router.navigate('/' as never));
   await screen.findByText('Налаштувати картки');
 }
 
@@ -105,6 +117,9 @@ describe('health home', () => {
     await press('Що робити в невідкладній ситуації');
     await press('Зателефонувати 103');
     expect(open).toHaveBeenCalledWith('tel:103');
+    expect(screen.getByRole('button', { name: 'Зателефонувати 103' }).props.accessibilityHint).toBe('Швидка медична допомога');
+    await press('Зателефонувати 112');
+    expect(open).toHaveBeenLastCalledWith('tel:112');
     expect(screen.getByText(/не оцінює, наскільки небезпечний стан/)).toBeOnTheScreen();
     expect(screen.getByText(/після перевірки лікарями/)).toBeOnTheScreen();
   });
@@ -245,6 +260,49 @@ describe('stones', () => {
     const [exam] = await stored((db) => createExaminationRepository(db).list());
     expect(exam).toMatchObject({ conclusion: 'Синтетичний висновок', stoneIds: [] });
   });
+  it('shows an examination where its measurements were then, after edits and deletions', async () => {
+    await skipOnboarding();
+    const ids = await stored(async (db) => {
+      const stones = createStoneRepository(db);
+      const exams = createExaminationRepository(db);
+      const composition = { types: [], unknown: false };
+      const a = await stones.save({ location: { side: 'left', site: 'kidney', zone: 'lower-calyx' }, composition, status: 'detected' });
+      const b = await stones.save({ location: { side: 'right', site: 'kidney' }, composition, status: 'detected' });
+      const exam = await exams.save({ kind: 'ultrasound', date: '2026-01-10', stoneIds: [a, b] });
+      await stones.saveMeasurement({
+        date: '2026-01-10',
+        dimensionsMm: [6],
+        location: { side: 'left', site: 'kidney', zone: 'lower-calyx' },
+        stoneId: a,
+        linkCertainty: 'confirmed',
+        examinationId: exam,
+      });
+      // Later the card is edited: the stone moved and passed.
+      await stones.save({ location: { side: 'left', site: 'ureter', zone: 'lower' }, composition, status: 'passed' }, a);
+      return { a, b, exam };
+    });
+
+    await launchApp(`/health/stones/map?examinationId=${ids.exam}`);
+    const marker = await screen.findByRole('button', { name: /^1\. Камінь 1/ });
+    expect(marker.props.accessibilityLabel).toContain('Ліва нирка, нижня група чашечок');
+    expect(marker.props.accessibilityLabel).toContain('Поточний статус картки: Відійшов самостійно');
+    expect(screen.getByLabelText(/Позначок: 1/)).toBeOnTheScreen();
+    expect(screen.getByText('Пов’язані з обстеженням, але без вимірювання')).toBeOnTheScreen();
+    expect(screen.getByText('Камінь 2')).toBeOnTheScreen();
+
+    // Deleting the first stone keeps its measurement; the second keeps its title.
+    await stored((db) => createStoneRepository(db).remove(ids.a));
+    await launchApp(`/health/stones/map?examinationId=${ids.exam}`);
+    expect(await screen.findByRole('button', { name: /Вимірювання без каменя, 6 мм/ })).toBeOnTheScreen();
+    expect(screen.getByText('Камінь 2')).toBeOnTheScreen();
+
+    // A deleted examination falls back to the current records.
+    await stored((db) => createExaminationRepository(db).remove(ids.exam));
+    await launchApp(`/health/stones/map?examinationId=${ids.exam}`);
+    const current = await screen.findByRole('button', { name: /^1\. Камінь 2/ });
+    expect(current.props.accessibilityLabel).toContain('Права нирка');
+    expect(screen.getByRole('button', { name: 'Поточні записи', selected: true })).toBeOnTheScreen();
+  });
 });
 
 describe('examinations', () => {
@@ -319,6 +377,53 @@ describe('labs', () => {
     expect(screen.getByText(/плин не перераховує одиниці/)).toBeOnTheScreen();
     expect(screen.getByText('Референс лабораторії: 62–106')).toBeOnTheScreen();
     expect(screen.queryByText(/норма|підвищен|знижен|відхилен/i)).toBeNull();
+  });
+
+  it('keeps specimens and methods apart and locks the specimen once results exist', async () => {
+    await skipOnboarding();
+    await goTo('/health/labs/result');
+    await press('Креатинін');
+    await press('Сироватка крові');
+    await type('Дата аналізу', '01.01.2026');
+    await type('Значення', '80');
+    await type('Одиниці вимірювання', 'мкмоль/л');
+    await type('Метод дослідження', 'Яффе');
+    await save();
+    // The same catalogue indicator in whole blood is a separate indicator.
+    await goTo('/health/labs/result');
+    await press('Креатинін');
+    await press('Кров');
+    await type('Дата аналізу', '02.01.2026');
+    await type('Значення', '82');
+    await type('Одиниці вимірювання', 'мкмоль/л');
+    await save();
+
+    const indicators = await stored((db) => createLabRepository(db).indicators());
+    expect(indicators.map((i) => [i.name, i.specimen]).sort()).toEqual([
+      ['Креатинін', 'blood'],
+      ['Креатинін', 'serum'],
+    ]);
+    const serum = indicators.find((i) => i.specimen === 'serum')!;
+    for (const [date, value, method] of [
+      ['01.02.2026', '84', 'Яффе'],
+      ['01.03.2026', '86', 'ферментативний'],
+      ['02.03.2026', '88', 'ферментативний'],
+    ] as const) {
+      await goTo(`/health/labs/${serum.id}`);
+      await press('Додати результат');
+      await type('Дата аналізу', date);
+      await type('Значення', value);
+      await type('Одиниці вимірювання', 'мкмоль/л');
+      await type('Метод дослідження', method);
+      await save();
+    }
+    await goTo(`/health/labs/${serum.id}`);
+    expect(await screen.findByLabelText('Графік «Креатинін», мкмоль/л, метод: Яффе: 2 значень. Значення перелічено нижче.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Графік «Креатинін», мкмоль/л, метод: ферментативний: 2 значень. Значення перелічено нижче.')).toBeOnTheScreen();
+    expect(screen.queryByText(/82/)).toBeNull(); // the whole-blood result is not on this chart
+
+    await goTo(`/health/labs/indicator?id=${serum.id}`);
+    expect(await screen.findByText(/категорію й тип зразка змінити не можна/)).toBeOnTheScreen();
   });
 
   it('creates a custom indicator and refuses duplicates', async () => {
@@ -450,7 +555,7 @@ describe('restart and deletion', () => {
     await save();
     const examId = (await stored((db) => createExaminationRepository(db).list()))[0]!.id;
     await stored((db) =>
-      createAttachmentRepository(db).add('examination', examId, {
+      createAttachmentRepository(db, undefined, { allowUploads: true }).add('examination', examId, {
         fileName: 'synthetic.pdf',
         mimeType: 'application/pdf',
         data: new Uint8Array([37, 80, 68, 70]),
@@ -488,6 +593,22 @@ describe('restart and deletion', () => {
     });
     expect(Object.values(counts).every((n) => n === 0)).toBe(true);
     expect(fakeScheduler.scheduled).toEqual([]);
+  });
+
+  it('asks to use only invented data before the section opens, also via deep links', async () => {
+    await finishOnboarding();
+    expect(screen.getByText('Тестова версія')).toBeOnTheScreen();
+    await goTo('/health/labs/result');
+    expect(screen.queryByLabelText('Значення')).toBeNull();
+    expect(await screen.findByText(/вноси лише вигадані дані/)).toBeOnTheScreen();
+    expect(await stored((db) => db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM health_preferences', []))).toEqual({ n: 0 });
+    await press(ACKNOWLEDGE);
+    expect(await screen.findByLabelText('Значення')).toBeOnTheScreen();
+
+    // Remembered after a restart; the test-build notice stays on screen.
+    await launchApp('/health');
+    expect(await screen.findByRole('button', { name: 'Мої камені' })).toBeOnTheScreen();
+    expect(screen.getByText('Тестова версія')).toBeOnTheScreen();
   });
 
   it('gives accessible names to the map alternative and section links', async () => {

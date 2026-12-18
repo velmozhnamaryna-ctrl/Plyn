@@ -27,6 +27,11 @@ const mirroredHilum = 'M 188 84 Q 200 104 188 124';
 interface StoneMapProps {
   markers: MapMarker[];
   onPressStone?: (stoneId: number) => void;
+  /**
+   * A past examination: markers show what was recorded then, so today's
+   * status of a stone does not restyle them.
+   */
+  historical?: boolean;
 }
 
 /**
@@ -34,7 +39,7 @@ interface StoneMapProps {
  * entered records. Not to scale and not a diagnostic image; the numbered text
  * list next to it is the accessible equivalent.
  */
-export function StoneMap({ markers, onPressStone }: StoneMapProps) {
+export function StoneMap({ markers, onPressStone, historical = false }: StoneMapProps) {
   const placed = markers.filter((mk) => mk.point);
   const mirroredKidney = mirror({ x: KIDNEY.cx, y: KIDNEY.cy });
   return (
@@ -82,7 +87,7 @@ export function StoneMap({ markers, onPressStone }: StoneMapProps) {
 
           {placed.map((mk) => {
             const p = mk.point as MapPoint;
-            const past = !isActiveStatus(mk.stone.status);
+            const past = !historical && !isActiveStatus(mk.stone.status);
             const approximate = mk.placement.kind === 'placed' && mk.placement.precision === 'organ';
             const fill = past ? colors.surface : approximate ? colors.surface : colors.primary;
             const stroke = past ? colors.borderStrong : colors.primary;
@@ -113,7 +118,7 @@ export function StoneMap({ markers, onPressStone }: StoneMapProps) {
       <View style={styles.legend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <LegendItem kind="exact" label={m.legendExact} />
         <LegendItem kind="approx" label={m.legendApprox} />
-        <LegendItem kind="past" label={m.legendPast} />
+        {historical ? null : <LegendItem kind="past" label={m.legendPast} />}
       </View>
     </View>
   );

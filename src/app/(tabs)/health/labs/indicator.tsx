@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { ChipGroup } from '@/components/health/ChipGroup';
 import { FormScreen } from '@/components/profile/FormScreen';
-import { Button, ConfirmDialog, TextField } from '@/components/ui';
+import { Button, ConfirmDialog, Notice, TextField } from '@/components/ui';
 import { DEFAULT_SPECIMEN, validateIndicator, type LabIndicatorValidationError } from '@/domain/labs';
 import { normalizeText } from '@/domain/validation';
 import { uk } from '@/i18n/uk';
@@ -16,8 +16,10 @@ const f = t.indicatorForm;
 /** The user's own indicator, or editing any indicator's name and specimen. */
 export default function IndicatorEditScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
-  const { indicators, saveIndicator, deleteIndicator } = useHealth();
+  const { indicators, labResults, saveIndicator, deleteIndicator } = useHealth();
   const existing = params.id ? indicators.find((i) => i.id === Number(params.id)) : undefined;
+  // Results keep their meaning: the specimen and category are fixed once there are results.
+  const locked = existing !== undefined && labResults.some((r) => r.indicatorId === existing.id);
 
   const [name, setName] = useState(existing?.name ?? '');
   const [category, setCategory] = useState<LabCategory>(existing?.category ?? 'other');
@@ -27,7 +29,12 @@ export default function IndicatorEditScreen() {
   const [deleting, setDeleting] = useState(false);
 
   async function save() {
-    const input = { name: normalizeText(name, 120) ?? '', category, specimen, catalogKey: existing?.catalogKey };
+    const input = {
+      name: normalizeText(name, 120) ?? '',
+      category: locked && existing ? existing.category : category,
+      specimen: locked && existing ? existing.specimen : specimen,
+      catalogKey: existing?.catalogKey,
+    };
     const found = validateIndicator(input, indicators, existing?.id);
     setErrors(found);
     if (found.length > 0) return false;
@@ -57,21 +64,26 @@ export default function IndicatorEditScreen() {
         maxLength={120}
         error={errors[0] ? f.errors[errors[0]] : undefined}
       />
-      <ChipGroup
-        label={f.category}
-        options={LAB_CATEGORIES.map((c) => ({ value: c, label: t.categories[c] }))}
-        isSelected={(c) => c === category}
-        onToggle={(c) => {
-          setCategory(c);
-          if (!specimen) setSpecimen(DEFAULT_SPECIMEN[c]);
-        }}
-      />
-      <ChipGroup
-        label={f.specimen}
-        options={SPECIMEN_TYPES.map((s) => ({ value: s, label: t.specimens[s] }))}
-        isSelected={(s) => s === specimen}
-        onToggle={(s) => setSpecimen(specimen === s ? undefined : s)}
-      />
+      {locked ? <Notice>{f.locked}</Notice> : null}
+      {locked ? null : (
+        <>
+          <ChipGroup
+            label={f.category}
+            options={LAB_CATEGORIES.map((c) => ({ value: c, label: t.categories[c] }))}
+            isSelected={(c) => c === category}
+            onToggle={(c) => {
+              setCategory(c);
+              if (!specimen) setSpecimen(DEFAULT_SPECIMEN[c]);
+            }}
+          />
+          <ChipGroup
+            label={f.specimen}
+            options={SPECIMEN_TYPES.map((s) => ({ value: s, label: t.specimens[s] }))}
+            isSelected={(s) => s === specimen}
+            onToggle={(s) => setSpecimen(specimen === s ? undefined : s)}
+          />
+        </>
+      )}
       {existing ? <Button label={f.delete} variant="danger" onPress={() => setConfirm(true)} /> : null}
       <ConfirmDialog
         visible={confirm}

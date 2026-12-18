@@ -172,6 +172,8 @@ export interface LabResult {
   unit?: string;
   /** The laboratory's own reference range, as printed. */
   referenceRange?: string;
+  /** Measurement method as on the form (e.g. «ферментативний»); charted separately. */
+  method?: string;
   laboratory?: string;
   doctorComment?: string;
   notes?: string;

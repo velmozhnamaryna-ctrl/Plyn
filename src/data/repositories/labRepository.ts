@@ -1,4 +1,5 @@
 import type { SqlExecutor } from '@/data/db/executor';
+import { parseLabValue } from '@/domain/labs';
 import {
   LAB_CATEGORIES,
   SPECIMEN_TYPES,
@@ -8,7 +9,7 @@ import {
   type LabResultInput,
 } from '@/types/health';
 
-import { nullable, opt, optEnum } from './rowHelpers';
+import { ensureUpdated, nullable, opt, optEnum } from './rowHelpers';
 
 interface IndicatorRow {
   id: number;
@@ -29,6 +30,7 @@ interface ResultRow {
   laboratory: string | null;
   doctor_comment: string | null;
   notes: string | null;
+  method: string | null;
 }
 
 export interface LabRepository {
@@ -65,10 +67,18 @@ export function createLabRepository(db: SqlExecutor, now: () => number = Date.no
         );
         return result.lastInsertRowId;
       }
-      await db.runAsync('UPDATE lab_indicators SET name = ?, category = ?, specimen = ?, catalog_key = ? WHERE id = ?', [
+      const current = await db.getFirstAsync<{ category: string; specimen: string | null; results: number }>(
+        'SELECT category, specimen, (SELECT COUNT(*) FROM lab_results WHERE indicator_id = ?) AS results FROM lab_indicators WHERE id = ?',
+        [id, id],
+      );
+      if (current && current.results > 0 && (current.category !== input.category || current.specimen !== (input.specimen ?? null))) {
+        // Changing the specimen would silently relabel results already entered.
+        throw new Error('Indicator with results: category and specimen are fixed.');
+      }
+      ensureUpdated(await db.runAsync('UPDATE lab_indicators SET name = ?, category = ?, specimen = ?, catalog_key = ? WHERE id = ?', [
         ...values,
         id,
-      ]);
+      ]));
       return id;
     },
 
@@ -90,9 +100,11 @@ export function createLabRepository(db: SqlExecutor, now: () => number = Date.no
           id: r.id,
           indicatorId: r.indicator_id,
           date: r.local_date,
-          value: r.value_number === null ? { raw: r.value_raw } : { raw: r.value_raw, number: r.value_number },
+          // The number is always re-derived from the raw text, so «<5» can never become 5.
+          value: parseLabValue(r.value_raw) ?? { raw: r.value_raw },
           unit: opt(r.unit),
           referenceRange: opt(r.reference_range),
+          method: opt(r.method),
           laboratory: opt(r.laboratory),
           doctorComment: opt(r.doctor_comment),
           notes: opt(r.notes),
@@ -105,26 +117,27 @@ export function createLabRepository(db: SqlExecutor, now: () => number = Date.no
         input.indicatorId,
         input.date,
         input.value.raw,
-        nullable(input.value.number),
+        nullable(parseLabValue(input.value.raw)?.number),
         nullable(input.unit),
         nullable(input.referenceRange),
         nullable(input.laboratory),
         nullable(input.doctorComment),
         nullable(input.notes),
+        nullable(input.method),
       ];
       if (id === undefined) {
         const result = await db.runAsync(
           `INSERT INTO lab_results (indicator_id, local_date, value_raw, value_number, unit, reference_range, laboratory,
-             doctor_comment, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             doctor_comment, notes, method, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [...values, now(), now()],
         );
         return result.lastInsertRowId;
       }
-      await db.runAsync(
+      ensureUpdated(await db.runAsync(
         `UPDATE lab_results SET indicator_id = ?, local_date = ?, value_raw = ?, value_number = ?, unit = ?,
-           reference_range = ?, laboratory = ?, doctor_comment = ?, notes = ?, updated_at = ? WHERE id = ?`,
+           reference_range = ?, laboratory = ?, doctor_comment = ?, notes = ?, method = ?, updated_at = ? WHERE id = ?`,
         [...values, now(), id],
-      );
+      ));
       return id;
     },
 

@@ -9,7 +9,11 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { createExaminationRepository, createProcedureRepository } from '@/data/repositories/healthRecordRepository';
+import {
+  createExaminationRepository,
+  createHealthPreferencesRepository,
+  createProcedureRepository,
+} from '@/data/repositories/healthRecordRepository';
 import { createLabRepository } from '@/data/repositories/labRepository';
 import { createStoneRepository } from '@/data/repositories/stoneRepository';
 import { createSymptomRepository } from '@/data/repositories/symptomRepository';
@@ -47,10 +51,13 @@ export interface HealthData {
   procedures: Procedure[];
   /** All wellbeing marks (quick ones from «Сьогодні» and diary ones). */
   wellbeing: WellbeingLog[];
+  /** The user confirmed entering only made-up data (see config/releaseGates). */
+  testDataAcknowledged: boolean;
   saveFailed: boolean;
 }
 
 export interface HealthActions {
+  acknowledgeTestData(): Promise<void>;
   saveStone(input: StoneInput, id?: number): Promise<number>;
   deleteStone(id: number): Promise<void>;
   saveMeasurement(input: StoneMeasurementInput, id?: number): Promise<number>;
@@ -98,6 +105,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
             symptoms: createSymptomRepository(db),
             procedures: createProcedureRepository(db),
             wellbeing: createWellbeingRepository(db),
+            preferences: createHealthPreferencesRepository(db),
           }
         : null,
     [db],
@@ -110,7 +118,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
   /** Reads the whole section (small data) through the write queue. */
   const read = useCallback(
     async (r: NonNullable<typeof repos>): Promise<HealthState> => {
-      const [stones, measurements, examinations, indicators, labResults, symptoms, procedures, wellbeing] = await runExclusive(() =>
+      const [stones, measurements, examinations, indicators, labResults, symptoms, procedures, wellbeing, acknowledgedAt] = await runExclusive(() =>
         Promise.all([
           r.stones.list(),
           r.stones.measurements(),
@@ -120,9 +128,22 @@ export function HealthProvider({ children }: { children: ReactNode }) {
           r.symptoms.list(),
           r.procedures.list(),
           r.wellbeing.inRange(...ALL_DATES),
+          r.preferences.testDataAcknowledgedAt(),
         ]),
       );
-      return { status: 'ready', stones, measurements, examinations, indicators, labResults, symptoms, procedures, wellbeing, saveFailed: false };
+      return {
+        status: 'ready',
+        stones,
+        measurements,
+        examinations,
+        indicators,
+        labResults,
+        symptoms,
+        procedures,
+        wellbeing,
+        testDataAcknowledged: acknowledgedAt !== undefined,
+        saveFailed: false,
+      };
     },
     [runExclusive],
   );
@@ -163,6 +184,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
 
   const actions = useMemo<HealthActions>(
     () => ({
+      acknowledgeTestData: () => write((r) => r.preferences.acknowledgeTestData()),
       saveStone: (input, id) => write((r) => r.stones.save(input, id)),
       deleteStone: (id) => write((r) => r.stones.remove(id)),
       saveMeasurement: (input, id) => write((r) => r.stones.saveMeasurement(input, id)),

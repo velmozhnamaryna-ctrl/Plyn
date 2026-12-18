@@ -40,7 +40,7 @@ const measurement = (over: Partial<StoneMeasurementInput> = {}): StoneMeasuremen
   ...over,
 });
 
-describe('migration 003', () => {
+describe('migrations 003–004', () => {
   it('keeps stage 2 and stage 3 data and adds empty health tables', async () => {
     const db = createTestDatabase();
     await migrate(db, medicalMigrations.slice(0, 2));
@@ -67,7 +67,7 @@ describe('migration 003', () => {
 
     await migrate(db, medicalMigrations);
 
-    expect(await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', [])).toEqual({ user_version: 3 });
+    expect(await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', [])).toEqual({ user_version: medicalMigrations.length });
     const kept = await createProfileRepository(db).get();
     expect(kept.personal.name).toBe('Тест');
     expect(kept.history.composition.types).toEqual(['urate']);
@@ -238,10 +238,25 @@ describe('symptom diary', () => {
   });
 });
 
+/** Opens the upload gate for repository tests only; the app keeps the release gate. */
+const TEST_ONLY_UPLOADS = { allowUploads: true };
+
 describe('attachments', () => {
+  it('refuses new files while the release gate is closed', async () => {
+    const db = await setup();
+    const e = await createExaminationRepository(db).save({ kind: 'ct', date: '2026-03-01', stoneIds: [] });
+    const error = await createAttachmentRepository(db)
+      .add('examination', e, { fileName: 'scan.pdf', mimeType: 'application/pdf', data: new Uint8Array([1]) })
+      .catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(AttachmentRejectedError);
+    expect((error as AttachmentRejectedError).reason).toBe('disabled');
+    expect(await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM attachments', [])).toEqual({ n: 0 });
+    await db.closeAsync();
+  });
+
   it('validates files and deletes them with their record', async () => {
     const db = await setup();
-    const repo = createAttachmentRepository(db);
+    const repo = createAttachmentRepository(db, undefined, TEST_ONLY_UPLOADS);
     const exams = createExaminationRepository(db);
     const e = await exams.save({ kind: 'ct', date: '2026-03-01', stoneIds: [] });
     const bytes = new Uint8Array([37, 80, 68, 70, 1, 2, 3]);
@@ -268,7 +283,7 @@ describe('attachments', () => {
       expect(store.mode).toBe('protected');
       const marker = new TextEncoder().encode('SYNTHETIC-ATTACHMENT-MARKER-0123456789');
       const e = await createExaminationRepository(store.db).save({ kind: 'ultrasound', date: '2026-03-01', conclusion: 'СИНТЕТИЧНИЙ ВИСНОВОК', stoneIds: [] });
-      await createAttachmentRepository(store.db).add('examination', e, { fileName: 'scan.pdf', mimeType: 'application/pdf', data: marker });
+      await createAttachmentRepository(store.db, undefined, TEST_ONLY_UPLOADS).add('examination', e, { fileName: 'scan.pdf', mimeType: 'application/pdf', data: marker });
       await createSymptomRepository(store.db).save({
         date: '2026-03-01',
         time: '10:00',

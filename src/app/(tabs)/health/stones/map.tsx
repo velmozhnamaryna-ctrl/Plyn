@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ChipGroup } from '@/components/health/ChipGroup';
 import { dateText, dimensionsText, stoneTitle } from '@/components/health/format';
+import { RecordList } from '@/components/health/RecordList';
 import { StoneMap } from '@/components/health/StoneMap';
 import { StoneMarkerList } from '@/components/health/StoneMarkerList';
 import { AppText, Notice, Screen, SectionTitle } from '@/components/ui';
@@ -38,13 +39,17 @@ export default function StoneMapScreen() {
     examinationId ? `exam:${Number(examinationId)}` : focused && !isActiveStatus(focused.status) ? 'all' : 'current',
   );
   const exams = sortByDateDesc(examinations);
+  // A deleted examination falls back to the current records.
+  const exam = view.startsWith('exam:') ? examinations.find((e) => e.id === Number(view.slice(5))) : undefined;
+  const effectiveView: View_ = view.startsWith('exam:') && !exam ? 'current' : view;
 
   let entries: Entry[];
-  if (view === 'current') entries = stones.filter((s) => isActiveStatus(s.status)).map((stone) => ({ stone }));
-  else if (view === 'all') entries = stones.map((stone) => ({ stone }));
+  /** Stones linked to the examination without a measurement: their place then is unknown. */
+  let linkedOnly: Stone[] = [];
+  if (effectiveView === 'current') entries = stones.filter((s) => isActiveStatus(s.status)).map((stone) => ({ stone }));
+  else if (effectiveView === 'all') entries = stones.map((stone) => ({ stone }));
   else {
-    const examId = Number(view.slice(5));
-    const exam = examinations.find((e) => e.id === examId);
+    const examId = exam?.id;
     const fromMeasurements: Entry[] = measurements
       .filter((x) => x.examinationId === examId)
       .map((x) => {
@@ -56,8 +61,9 @@ export default function StoneMapScreen() {
         return { stone, measurement: x };
       });
     const covered = new Set(fromMeasurements.map((e) => e.measurement?.stoneId));
-    const linkedOnly = stones.filter((s) => exam?.stoneIds.includes(s.id) && !covered.has(s.id)).map((stone) => ({ stone }));
-    entries = [...fromMeasurements, ...linkedOnly];
+    // Not drawn: today's card location may differ from where the stone was then.
+    linkedOnly = stones.filter((s) => exam?.stoneIds.includes(s.id) && !covered.has(s.id));
+    entries = fromMeasurements;
   }
 
   const markers = buildMarkers(entries.map((e) => e.stone));
@@ -78,13 +84,13 @@ export default function StoneMapScreen() {
   return (
     <Screen edges={[]}>
       <View style={styles.content}>
-        <ChipGroup label={m.view} options={options} isSelected={(v) => v === view} onToggle={setView} />
-        <StoneMap markers={markers} onPressStone={open} />
+        <ChipGroup label={m.view} options={options} isSelected={(v) => v === effectiveView} onToggle={setView} />
+        <StoneMap markers={markers} onPressStone={open} historical={exam !== undefined} />
         <Notice>{m.caption}</Notice>
         <SectionTitle>{m.textList}</SectionTitle>
         {markers.length === 0 ? (
           <AppText variant="callout" color="textMuted">
-            {view.startsWith('exam:') ? m.examinationEmpty : h.stones.empty}
+            {exam ? m.examinationEmpty : h.stones.empty}
           </AppText>
         ) : (
           <StoneMarkerList
@@ -99,11 +105,24 @@ export default function StoneMapScreen() {
             detailOf={(mk) => {
               const measurement = entryOf(mk.stone.id)?.measurement;
               if (measurement && measurement.stoneId === undefined) return undefined;
-              return h.statuses[mk.stone.status];
+              return exam ? m.currentStatus(h.statuses[mk.stone.status]) : h.statuses[mk.stone.status];
             }}
             onPress={(mk) => open(mk.stone.id)}
           />
         )}
+        {linkedOnly.length > 0 ? (
+          <>
+            <SectionTitle>{m.linkedWithoutPlace}</SectionTitle>
+            <RecordList
+              items={linkedOnly.map((st) => ({
+                key: String(st.id),
+                title: stoneTitle(st, stones),
+                lines: [m.linkedWithoutPlaceHint],
+                onPress: () => router.push({ pathname: '/health/stones/[id]', params: { id: String(st.id) } }),
+              }))}
+            />
+          </>
+        ) : null}
       </View>
     </Screen>
   );

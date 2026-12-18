@@ -54,23 +54,32 @@ export function unitKey(unit: string | undefined): string {
   return (unit ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** Methods are compared like units: only spaces and letter case are ignored. */
+export const methodKey = unitKey;
+
 export interface LabSeries {
   /** As first written (for display). Empty when no unit was given. */
   unit: string;
+  /** As first written; empty when no method was given. */
+  method: string;
   key: string;
   /** Oldest first; numeric values only. */
   points: { date: LocalDate; value: number; resultId: number }[];
 }
 
-/** One chartable series per unit; text values are left out of charts. */
+/**
+ * One chartable series per unit AND method (results of one indicator always
+ * share the specimen type). Units are never converted; text values such as
+ * «<5» are left out of charts.
+ */
 export function seriesByUnit(results: readonly LabResult[]): LabSeries[] {
   const map = new Map<string, LabSeries>();
   for (const r of sortResults(results).reverse()) {
-    if (r.value.number === undefined) continue;
-    const key = unitKey(r.unit);
+    if (r.value.number === undefined || parseLabValue(r.value.raw)?.number === undefined) continue;
+    const key = `${unitKey(r.unit)}\u0000${methodKey(r.method)}`;
     let series = map.get(key);
     if (!series) {
-      series = { unit: r.unit?.trim() ?? '', key, points: [] };
+      series = { unit: r.unit?.trim() ?? '', method: r.method?.trim() ?? '', key, points: [] };
       map.set(key, series);
     }
     series.points.push({ date: r.date, value: r.value.number, resultId: r.id });
