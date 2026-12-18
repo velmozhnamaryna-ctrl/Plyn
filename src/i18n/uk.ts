@@ -15,6 +15,7 @@ import type { DemoReason } from '@/types/medical';
 
 import { care } from './ukCare';
 import { health as myHealth } from './ukHealth';
+import { nutrition } from './ukNutrition';
 
 export const uk = {
   app: {
@@ -154,10 +155,7 @@ export const uk = {
     unconfirmedLabel: 'не підтверджено аналізом',
     openProfile: 'Відкрити профіль',
   },
-  nutrition: {
-    emptyTitle: 'Матеріали про харчування готуються',
-    emptyDescription: 'Згодом тут з’являться матеріали про харчування, підготовлені з опорою на джерела.',
-  },
+  nutrition,
   knowledge: {
     emptyTitle: 'Статей поки немає',
     emptyDescription: 'Розділ із матеріалами про сечокам’яну хворобу з’явиться згодом.',
